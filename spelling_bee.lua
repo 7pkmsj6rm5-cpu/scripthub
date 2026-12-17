@@ -11,7 +11,20 @@
     The game-specific remote protocol below is based on the reference script
     supplied in the conversation and is not guaranteed to remain unchanged.
 ]]
+print("SPELLING BEE SCRIPT STARTED")
 
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+
+print("Player:", player and player.Name or "NOT FOUND")
+print("Place ID:", game.PlaceId)
+
+if not player then
+    warn("LocalPlayer unavailable")
+    return
+end
+
+print("GUI INITIALIZATION STARTING")
 if not game or game.PlaceId ~= 74779072921656 then
     warn("[Spelling Bee Helper] Join the supported Spelling Bee game first.")
     return
