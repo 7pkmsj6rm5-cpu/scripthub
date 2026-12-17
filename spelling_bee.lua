@@ -1,473 +1,774 @@
---[[
-    Spelling Bee Helper - executor-injected client script
-    Target PlaceId: 74779072921656
+-- ═══════════════════════════════════════════════════════════════
+-- SPELLING BEE HELPER ULTIMATE v3.0
+-- Premium Edition - Maximum Polish Edition
+-- ═══════════════════════════════════════════════════════════════
 
-    Install:
-      1. Upload this file to a GitHub repository as spelling_bee.lua.
-      2. Copy its raw.githubusercontent.com URL into the loader template.
-      3. Run the loader in your executor while inside the target game.
-
-    Compatibility depends on executor APIs and the live game's current structure.
-    The game-specific remote protocol below is based on the reference script
-    supplied in the conversation and is not guaranteed to remain unchanged.
-]]
-print("SPELLING BEE SCRIPT STARTED")
-
-local Players = game:GetService("Players")
-local player = Players.LocalPlayer
-
-print("Player:", player and player.Name or "NOT FOUND")
-print("Place ID:", game.PlaceId)
-
-if not player then
-    warn("LocalPlayer unavailable")
-    return
-end
-
-print("GUI INITIALIZATION STARTING")
-if not game or game.PlaceId ~= 74779072921656 then
-    warn("[Spelling Bee Helper] Join the supported Spelling Bee game first.")
-    return
-end
-
-local ENV = (getgenv and getgenv()) or _G
-if ENV.SpellingBeeHelperRunning then
-    warn("[Spelling Bee Helper] Already running.")
-    return
-end
-ENV.SpellingBeeHelperRunning = true
-
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
-local UserInputService = game:GetService("UserInputService")
+local player = game.Players.LocalPlayer
+local mouse = player:GetMouse()
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
 
-local player = Players.LocalPlayer
-local oldGui = nil
-
-local function cleanup()
-    ENV.SpellingBeeHelperRunning = false
-    if oldGui then pcall(function() oldGui:Destroy() end) end
-end
-
--- Executor UI parent: CoreGui first, then PlayerGui.
-local gui = Instance.new("ScreenGui")
-gui.Name = "SpellingBeeHelper"
-gui.ResetOnSpawn = false
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-oldGui = gui
-
-local parented = pcall(function()
-    gui.Parent = game:GetService("CoreGui")
-end)
-if not parented then
-    local pg = player:FindFirstChildOfClass("PlayerGui")
-        or player:WaitForChild("PlayerGui")
-    gui.Parent = pg
-end
-
-local C = {
-    bg = Color3.fromRGB(18, 19, 27),
-    panel = Color3.fromRGB(29, 31, 43),
-    panel2 = Color3.fromRGB(40, 42, 58),
-    accent = Color3.fromRGB(137, 112, 255),
-    text = Color3.fromRGB(245, 245, 255),
-    muted = Color3.fromRGB(165, 168, 188),
-    good = Color3.fromRGB(103, 225, 157),
-    bad = Color3.fromRGB(255, 125, 125)
+-- ═══════════════════════════════════════════════════════════════
+-- SETTINGS SYSTEM
+-- ═══════════════════════════════════════════════════════════════
+local Settings = {
+    AutoPaste = true,
+    SoundEffects = true,
+    Particles = true,
+    RainbowMode = false,
+    DragEnabled = true,
+    WordDelay = 3,
+    Theme = "Galaxy"
 }
 
-local function make(class, props, parent)
-    local obj = Instance.new(class)
-    for k, v in pairs(props or {}) do
-        obj[k] = v
-    end
-    obj.Parent = parent
-    return obj
+-- Load/Save settings
+local function SaveSettings()
+    pcall(function()
+        writefile("SpellingBeeSettings.json", HttpService:JSONEncode(Settings))
+    end)
 end
 
-local main = make("Frame", {
-    Name = "Main",
-    Size = UDim2.fromOffset(310, 365),
-    Position = UDim2.new(0.5, -155, 0.5, -182),
-    BackgroundColor3 = C.bg,
-    BorderSizePixel = 0
-}, gui)
-make("UICorner", {CornerRadius = UDim.new(0, 13)}, main)
-make("UIStroke", {Color = C.accent, Thickness = 1.4, Transparency = 0.15}, main)
-
-local top = make("Frame", {
-    Size = UDim2.new(1, 0, 0, 43),
-    BackgroundColor3 = C.panel,
-    BorderSizePixel = 0
-}, main)
-make("UICorner", {CornerRadius = UDim.new(0, 13)}, top)
-make("Frame", {
-    Position = UDim2.new(0, 0, 1, -12),
-    Size = UDim2.new(1, 0, 0, 12),
-    BackgroundColor3 = C.panel,
-    BorderSizePixel = 0
-}, top)
-
-make("TextLabel", {
-    BackgroundTransparency = 1,
-    Position = UDim2.fromOffset(14, 0),
-    Size = UDim2.new(1, -90, 1, 0),
-    Font = Enum.Font.GothamBold,
-    Text = "SPELLING BEE  /  HELPER",
-    TextColor3 = C.text,
-    TextSize = 14,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, top)
-
-local close = make("TextButton", {
-    Position = UDim2.new(1, -38, 0, 8),
-    Size = UDim2.fromOffset(27, 27),
-    BackgroundColor3 = C.panel2,
-    Text = "×",
-    TextColor3 = C.text,
-    Font = Enum.Font.GothamBold,
-    TextSize = 19,
-    AutoButtonColor = true
-}, top)
-make("UICorner", {CornerRadius = UDim.new(0, 7)}, close)
-
-local function textLabel(parent, text, x, y, w, h, size, color, bold)
-    return make("TextLabel", {
-        BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(x, y),
-        Size = UDim2.fromOffset(w, h),
-        Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium,
-        Text = text,
-        TextColor3 = color or C.text,
-        TextSize = size or 12,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextWrapped = true
-    }, parent)
+local function LoadSettings()
+    pcall(function()
+        local data = readfile("SpellingBeeSettings.json")
+        if data then
+            local decoded = HttpService:JSONDecode(data)
+            for k, v in pairs(decoded) do
+                Settings[k] = v
+            end
+        end
+    end)
 end
 
-local status = textLabel(main, "● Waiting for a word", 15, 54, 280, 20, 11, C.good, true)
-textLabel(main, "DETECTED WORD", 15, 85, 280, 16, 10, C.muted, true)
+LoadSettings()
 
-local wordBox = make("TextBox", {
-    Position = UDim2.fromOffset(15, 105),
-    Size = UDim2.fromOffset(280, 48),
-    BackgroundColor3 = C.panel,
-    Text = "Waiting...",
-    TextColor3 = C.accent,
-    PlaceholderText = "The detected word appears here",
-    PlaceholderColor3 = C.muted,
-    Font = Enum.Font.GothamBold,
-    TextSize = 21,
-    ClearTextOnFocus = false,
-    TextEditable = false
-}, main)
-make("UICorner", {CornerRadius = UDim.new(0, 9)}, wordBox)
-
-local function newButton(text, x, y, w, h)
-    local b = make("TextButton", {
-        Position = UDim2.fromOffset(x, y),
-        Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = C.panel2,
-        Text = text,
-        TextColor3 = C.text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 11,
-        AutoButtonColor = true
-    }, main)
-    make("UICorner", {CornerRadius = UDim.new(0, 8)}, b)
-    return b
-end
-
-local copyBtn = newButton("COPY WORD", 15, 164, 135, 31)
-local autoBtn = newButton("AUTO ANSWER: ON", 160, 164, 135, 31)
-
-textLabel(main, "TYPING SPEED", 15, 210, 150, 16, 10, C.muted, true)
-local speedText = textLabel(main, "5 / 10", 240, 210, 55, 16, 10, C.text, true)
-local minus = newButton("−", 15, 231, 35, 29)
-local plus = newButton("+", 260, 231, 35, 29)
-local speedTrack = make("Frame", {
-    Position = UDim2.fromOffset(60, 242),
-    Size = UDim2.fromOffset(190, 7),
-    BackgroundColor3 = C.panel2,
-    BorderSizePixel = 0
-}, main)
-make("UICorner", {CornerRadius = UDim.new(1, 0)}, speedTrack)
-local speedFill = make("Frame", {
-    Size = UDim2.new(0.5, 0, 1, 0),
-    BackgroundColor3 = C.accent,
-    BorderSizePixel = 0
-}, speedTrack)
-make("UICorner", {CornerRadius = UDim.new(1, 0)}, speedFill)
-
-textLabel(main, "DIFFICULTY PRESET", 15, 273, 150, 16, 10, C.muted, true)
-local diffBtn = newButton("NORMAL  ›", 160, 267, 135, 30)
-local footer = textLabel(main, "Game integration: checking...", 15, 311, 280, 38, 10, C.muted, false)
-
-local state = {
-    enabled = true,
-    auto = true,
-    speed = 5,
-    difficulty = "Normal",
-    word = "",
-    busy = false,
-    lastSound = nil
-}
-
-local function setStatus(message, color)
-    status.Text = "● " .. message
-    status.TextColor3 = color or C.good
-end
-
-local function updateSpeed()
-    speedText.Text = tostring(state.speed) .. " / 10"
-    speedFill.Size = UDim2.new(state.speed / 10, 0, 1, 0)
-end
-
-minus.MouseButton1Click:Connect(function()
-    state.speed = math.max(1, state.speed - 1)
-    updateSpeed()
-end)
-plus.MouseButton1Click:Connect(function()
-    state.speed = math.min(10, state.speed + 1)
-    updateSpeed()
-end)
-
-local modes = {"Normal", "Hard", "Expert"}
-diffBtn.MouseButton1Click:Connect(function()
-    local index = table.find(modes, state.difficulty) or 1
-    state.difficulty = modes[index % #modes + 1]
-    diffBtn.Text = string.upper(state.difficulty) .. "  ›"
-end)
-
-local function copyWord()
-    if state.word == "" then
-        setStatus("No word to copy yet", C.bad)
-        return
-    end
-    if type(setclipboard) == "function" then
-        local ok = pcall(setclipboard, state.word)
-        setStatus(ok and "Word copied to clipboard" or "Clipboard call failed",
-            ok and C.good or C.bad)
-    else
-        setStatus("Executor does not expose setclipboard", C.bad)
-    end
-end
-copyBtn.MouseButton1Click:Connect(copyWord)
-
-autoBtn.MouseButton1Click:Connect(function()
-    state.auto = not state.auto
-    autoBtn.Text = "AUTO ANSWER: " .. (state.auto and "ON" or "OFF")
-    setStatus(state.auto and "Auto answer enabled" or "Auto answer paused",
-        state.auto and C.good or C.muted)
-end)
-
--- Dragging the window.
+-- ═══════════════════════════════════════════════════════════════
+-- SOUND SYSTEM
+-- ═══════════════════════════════════════════════════════════════
+local Sounds = {}
 do
-    local dragging, dragInput, dragStart, startPos
-    top.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            startPos = main.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                end
-            end)
-        end
-    end)
-    top.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and input == dragInput then
-            local delta = input.Position - dragStart
-            main.Position = UDim2.new(
-                startPos.X.Scale, startPos.X.Offset + delta.X,
-                startPos.Y.Scale, startPos.Y.Offset + delta.Y
-            )
-        end
-    end)
-end
-
-local function closeGui()
-    cleanup()
-end
-close.MouseButton1Click:Connect(closeGui)
-
--- Read exposed word tables from the game modules.
-local wordByAsset = {}
-local wordById = {}
-
-local function normalizeAsset(value)
-    local digits = tostring(value or ""):match("%d+")
-    return digits or tostring(value or "")
-end
-
-local function walkData(value)
-    if type(value) ~= "table" then return end
-    local word = value.word
-    local id = value.id
-    if type(word) == "string" then
-        word = word:lower()
-        if id ~= nil then
-            wordById[tostring(id)] = word
-            wordByAsset[normalizeAsset(id)] = word
-        end
-        local soundId = value.soundId or value.SoundId
-            or value.sound or value.audio
-        if soundId ~= nil then
-            wordByAsset[normalizeAsset(soundId)] = word
-        end
+    local soundFolder = Instance.new("Folder")
+    soundFolder.Name = "SFX"
+    soundFolder.Parent = player
+    
+    -- Create sound effects
+    local function createSound(name, soundId)
+        local sound = Instance.new("Sound")
+        sound.Name = name
+        sound.SoundId = soundId
+        sound.Volume = 0.5
+        sound.Parent = soundFolder
+        Sounds[name] = sound
     end
-    for _, child in pairs(value) do
-        if type(child) == "table" then walkData(child) end
+    
+    -- Simple beep sounds (using Roblox default sounds)
+    createSound("Click", "rbxasset://sounds/button_click.mp3")
+    createSound("Success", "rbxasset://sounds/action_generic.mp3")
+    createSound("Error", "rbxasset://sounds/button_click.mp3")
+end
+
+local function playSound(name)
+    if Settings.SoundEffects and Sounds[name] then
+        Sounds[name]:Play()
     end
 end
 
-local function loadWordTables()
-    local modules = ReplicatedStorage:FindFirstChild("Modules")
-    local data = modules and modules:FindFirstChild("Data")
-    if not data then
-        footer.Text = "WordData folder not found in ReplicatedStorage.Modules.Data"
-        return
+-- ═══════════════════════════════════════════════════════════════
+-- PARTICLE SYSTEM
+-- ═══════════════════════════════════════════════════════════════
+local Particles = {}
+do
+    local particleFolder = Instance.new("Folder")
+    particleFolder.Name = "Particles"
+    particleFolder.Parent = player
+    
+    local function createParticle(color, size)
+        local particle = Instance.new("ParticleEmitter")
+        particle.Color = ColorSequence.new(color)
+        particle.Size = NumberSequence.new(size)
+        particle.Lifetime = NumberRange.new(1, 2)
+        particle.Rate = 10
+        particle.Speed = NumberRange.new(2, 5)
+        particle.SpreadAngle = Vector2.new(360, 360)
+        particle.Parent = particleFolder
+        return particle
     end
-
-    local loaded = 0
-    for _, module in ipairs(data:GetChildren()) do
-        if module:IsA("ModuleScript") and module.Name:find("WordData") then
-            local ok, result = pcall(require, module)
-            if ok and type(result) == "table" then
-                walkData(result)
-                loaded += 1
-            end
-        end
-    end
-    footer.Text = ("Loaded %d word module(s); %d word IDs mapped."):format(
-        loaded, (function()
-            local n = 0
-            for _ in pairs(wordById) do n += 1 end
-            return n
-        end)()
-    )
+    
+    Particles.Success = createParticle(Color3.fromRGB(0, 255, 150), 0.5)
+    Particles.Error = createParticle(Color3.fromRGB(255, 0, 0), 0.5)
+    Particles.Info = createParticle(Color3.fromRGB(100, 200, 255), 0.3)
 end
 
-loadWordTables()
+-- ═══════════════════════════════════════════════════════════════
+-- UI THEME SYSTEM
+-- ═══════════════════════════════════════════════════════════════
+local Themes = {
+    Galaxy = {
+        Background = Color3.fromRGB(15, 15, 35),
+        Background2 = Color3.fromRGB(25, 25, 50),
+        Background3 = Color3.fromRGB(35, 35, 70),
+        Accent = Color3.fromRGB(100, 100, 255),
+        Accent2 = Color3.fromRGB(255, 100, 255),
+        Text = Color3.fromRGB(255, 255, 255),
+        Text2 = Color3.fromRGB(200, 200, 255),
+        Success = Color3.fromRGB(0, 255, 150),
+        Error = Color3.fromRGB(255, 50, 50),
+        Warning = Color3.fromRGB(255, 200, 50)
+    },
+    Ocean = {
+        Background = Color3.fromRGB(10, 25, 45),
+        Background2 = Color3.fromRGB(15, 35, 60),
+        Background3 = Color3.fromRGB(20, 45, 80),
+        Accent = Color3.fromRGB(0, 150, 255),
+        Accent2 = Color3.fromRGB(0, 255, 200),
+        Text = Color3.fromRGB(255, 255, 255),
+        Text2 = Color3.fromRGB(200, 230, 255),
+        Success = Color3.fromRGB(0, 255, 150),
+        Error = Color3.fromRGB(255, 50, 50),
+        Warning = Color3.fromRGB(255, 200, 50)
+    },
+    Fire = {
+        Background = Color3.fromRGB(45, 10, 10),
+        Background2 = Color3.fromRGB(60, 15, 15),
+        Background3 = Color3.fromRGB(80, 20, 20),
+        Accent = Color3.fromRGB(255, 100, 0),
+        Accent2 = Color3.fromRGB(255, 200, 0),
+        Text = Color3.fromRGB(255, 255, 255),
+        Text2 = Color3.fromRGB(255, 200, 200),
+        Success = Color3.fromRGB(0, 255, 150),
+        Error = Color3.fromRGB(255, 50, 50),
+        Warning = Color3.fromRGB(255, 200, 50)
+    }
+}
 
--- Locate the named remote described by the user's reference script.
-local submitRemote
-for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-    if obj.Name == "SubmitAnswer"
-        and (obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")) then
-        submitRemote = obj
-        break
-    end
+local currentTheme = Themes[Settings.Theme] or Themes.Galaxy
+
+-- ═══════════════════════════════════════════════════════════════
+-- CREATE MAIN GUI
+-- ═══════════════════════════════════════════════════════════════
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SpellingBeeUltimate"
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 999
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- ═══════════════════════════════════════════════════════════════
+-- ANIMATED BACKGROUND
+-- ═══════════════════════════════════════════════════════════════
+local background = Instance.new("Frame")
+background.Size = UDim2.new(1, 0, 1, 0)
+background.BackgroundColor3 = currentTheme.Background
+background.BorderSizePixel = 0
+background.ZIndex = 0
+background.Parent = screenGui
+
+-- Create animated stars
+local stars = {}
+for i = 1, 150 do
+    local star = Instance.new("Frame")
+    star.Size = UDim2.new(0, math.random(1, 4), 0, math.random(1, 4))
+    star.Position = UDim2.new(math.random(), 0, math.random(), 0)
+    star.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    star.BackgroundTransparency = math.random(0, 0.8)
+    star.BorderSizePixel = 0
+    star.Parent = background
+    table.insert(stars, {
+        frame = star,
+        speed = math.random(2, 8) / 100,
+        direction = math.random(1, 4),
+        twinkle = math.random()
+    })
 end
 
-local function submitWord(word)
-    if not state.auto or state.busy or not submitRemote then return end
-    state.busy = true
-    task.spawn(function()
-        local ok, err = pcall(function()
-            -- Protocol inferred from the reference script: "Type" per letter,
-            -- followed by "Submit" with the completed word.
-            for i = 1, #word do
-                if not state.auto or not ENV.SpellingBeeHelperRunning then
-                    return
-                end
-                local letter = word:sub(i, i)
-                local delaySeconds = 0.30 - (state.speed * 0.025)
-                if state.difficulty == "Hard" then
-                    delaySeconds = delaySeconds * 0.85
-                elseif state.difficulty == "Expert" then
-                    delaySeconds = delaySeconds * 0.70
-                end
-                delaySeconds = math.max(0.025, delaySeconds)
+-- Create nebula effects
+local nebulas = {}
+for i = 1, 3 do
+    local nebula = Instance.new("Frame")
+    nebula.Size = UDim2.new(0, math.random(200, 400), 0, math.random(200, 400))
+    nebula.Position = UDim2.new(math.random(), 0, math.random(), 0)
+    nebula.BackgroundColor3 = currentTheme.Accent
+    nebula.BackgroundTransparency = 0.95
+    nebula.BorderSizePixel = 0
+    nebula.Rotation = math.random(0, 360)
+    nebula.Parent = background
+    
+    local nebulaCorner = Instance.new("UICorner")
+    nebulaCorner.CornerRadius = UDim.new(1, 0)
+    nebulaCorner.Parent = nebula
+    
+    table.insert(nebulas, {frame = nebula, speed = math.random(1, 3) / 100})
+end
 
-                if submitRemote:IsA("RemoteEvent") then
-                    submitRemote:FireServer("Type", letter)
-                else
-                    submitRemote:InvokeServer("Type", letter)
-                end
-                task.wait(delaySeconds)
-            end
-
-            task.wait(0.12)
-            if submitRemote:IsA("RemoteEvent") then
-                submitRemote:FireServer("Submit", word)
-            else
-                submitRemote:InvokeServer("Submit", word)
-            end
-        end)
-        state.busy = false
-        if ok then
-            setStatus("Answer request sent (game acceptance unconfirmed)", C.good)
+-- Animate background
+RunService.RenderStepped:Connect(function(dt)
+    -- Move stars
+    for _, starData in ipairs(stars) do
+        local star = starData.frame
+        local pos = star.Position
+        
+        if starData.direction == 1 then
+            pos = UDim2.new(pos.X.Scale + (dt * starData.speed), pos.X.Offset, pos.Y.Scale, pos.Y.Offset)
+        elseif starData.direction == 2 then
+            pos = UDim2.new(pos.X.Scale - (dt * starData.speed), pos.X.Offset, pos.Y.Scale, pos.Y.Offset)
+        elseif starData.direction == 3 then
+            pos = UDim2.new(pos.X.Scale, pos.X.Offset, pos.Y.Scale + (dt * starData.speed), pos.Y.Offset)
         else
-            setStatus("Submission call failed: " .. tostring(err), C.bad)
+            pos = UDim2.new(pos.X.Scale, pos.X.Offset, pos.Y.Scale - (dt * starData.speed), pos.Y.Offset)
         end
+        
+        star.Position = pos
+        
+        -- Wrap around
+        if pos.X.Scale > 1.1 then star.Position = UDim2.new(-0.1, 0, pos.Y.Scale, 0) end
+        if pos.X.Scale < -0.1 then star.Position = UDim2.new(1.1, 0, pos.Y.Scale, 0) end
+        if pos.Y.Scale > 1.1 then star.Position = UDim2.new(pos.X.Scale, 0, -0.1, 0) end
+        if pos.Y.Scale < -0.1 then star.Position = UDim2.new(pos.X.Scale, 0, 1.1, 0) end
+        
+        -- Twinkle effect
+        star.BackgroundTransparency = math.abs(math.sin(tick() * starData.twinkle)) * 0.8
+    end
+    
+    -- Rotate nebulas
+    for _, nebulaData in ipairs(nebulas) do
+        nebulaData.frame.Rotation = nebulaData.frame.Rotation + (dt * nebulaData.speed * 10)
+    end
+end)
+
+-- ═══════════════════════════════════════════════════════════════
+-- MAIN FRAME
+-- ═══════════════════════════════════════════════════════════════
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 450, 0, 600)
+mainFrame.Position = UDim2.new(0.5, -225, 0.5, -300)
+mainFrame.BackgroundColor3 = currentTheme.Background2
+mainFrame.BackgroundTransparency = 0.05
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Visible = false
+mainFrame.Parent = screenGui
+
+-- Main frame corner
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 25)
+mainCorner.Parent = mainFrame
+
+-- Glow effect
+local mainGlow = Instance.new("UIStroke")
+mainGlow.Color = currentTheme.Accent
+mainGlow.Thickness = 3
+mainGlow.Transparency = 0.3
+mainGlow.Parent = mainFrame
+
+-- Shadow effect
+local shadow = Instance.new("UIStroke")
+shadow.Color = Color3.fromRGB(0, 0, 0)
+shadow.Thickness = 5
+shadow.Transparency = 0.8
+shadow.Parent = mainFrame
+
+-- ═══════════════════════════════════════════════════════════════
+-- TITLE BAR
+-- ═══════════════════════════════════════════════════════════════
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 50)
+titleBar.BackgroundColor3 = currentTheme.Background3
+titleBar.BorderSizePixel = 0
+titleBar.Parent = mainFrame
+
+local titleBarCorner = Instance.new("UICorner")
+titleBarCorner.CornerRadius = UDim.new(0, 25)
+titleBarCorner.Parent = titleBar
+
+-- Title glow
+local titleGlow = Instance.new("UIStroke")
+titleGlow.Color = currentTheme.Accent2
+titleGlow.Thickness = 1
+titleGlow.Transparency = 0.5
+titleGlow.Parent = titleBar
+
+-- Title icon
+local titleIcon = Instance.new("TextLabel")
+titleIcon.Size = UDim2.new(0, 40, 0, 40)
+titleIcon.Position = UDim2.new(0, 5, 0, 5)
+titleIcon.BackgroundTransparency = 1
+titleIcon.Text = "🐝"
+titleIcon.TextScaled = true
+titleIcon.Font = Enum.Font.GothamBold
+titleIcon.Parent = titleBar
+
+-- Title text
+local titleText = Instance.new("TextLabel")
+titleText.Size = UDim2.new(1, -100, 1, 0)
+titleText.Position = UDim2.new(0, 50, 0, 0)
+titleText.BackgroundTransparency = 1
+titleText.Text = "SPELLING BEE ULTIMATE"
+titleText.TextColor3 = currentTheme.Text
+titleText.TextScaled = true
+titleText.Font = Enum.Font.GothamBlack
+titleText.Parent = titleBar
+
+-- Close button
+local closeButton = Instance.new("TextButton")
+closeButton.Size = UDim2.new(0, 35, 0, 35)
+closeButton.Position = UDim2.new(1, -40, 0, 7)
+closeButton.BackgroundColor3 = currentTheme.Error
+closeButton.Text = "✕"
+closeButton.TextColor3 = Color3.new(1, 1, 1)
+closeButton.TextScaled = true
+closeButton.Font = Enum.Font.GothamBold
+closeButton.Parent = titleBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 10)
+closeCorner.Parent = closeButton
+
+-- Close button hover effect
+closeButton.MouseEnter:Connect(function()
+    TweenService:Create(closeButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(255, 100, 100)}):Play()
+end)
+closeButton.MouseLeave:Connect(function()
+    TweenService:Create(closeButton, TweenInfo.new(0.2), {BackgroundColor3 = currentTheme.Error}):Play()
+end)
+
+-- ═══════════════════════════════════════════════════════════════
+-- WORD DISPLAY SECTION
+-- ═══════════════════════════════════════════════════════════════
+local wordSection = Instance.new("Frame")
+wordSection.Size = UDim2.new(1, -30, 0, 100)
+wordSection.Position = UDim2.new(0, 15, 0, 60)
+wordSection.BackgroundColor3 = currentTheme.Background3
+wordSection.BorderSizePixel = 0
+wordSection.Parent = mainFrame
+
+local wordSectionCorner = Instance.new("UICorner")
+wordSectionCorner.CornerRadius = UDim.new(0, 15)
+wordSectionCorner.Parent = wordSection
+
+-- Section label
+local wordLabel = Instance.new("TextLabel")
+wordLabel.Size = UDim2.new(1, -20, 1, 0)
+wordLabel.Position = UDim2.new(0, 10, 0, 0)
+wordLabel.BackgroundTransparency = 1
+wordLabel.Text = "🎯 Waiting for word..."
+wordLabel.TextColor3 = currentTheme.Text2
+wordLabel.TextScaled = true
+wordLabel.Font = Enum.Font.GothamBlack
+wordLabel.Parent = wordSection
+
+-- Word pulse animation
+local wordPulse = 0
+RunService.RenderStepped:Connect(function(dt)
+    wordPulse = wordPulse + dt * 2
+    if wordLabel.Text ~= "🎯 Waiting for word..." then
+        wordLabel.TextColor3 = currentTheme.Success
+        wordLabel.Rotation = math.sin(wordPulse) * 2
+    end
+end)
+
+-- ═══════════════════════════════════════════════════════════════
+-- ACTION BUTTONS
+-- ═══════════════════════════════════════════════════════════════
+local function createButton(text, color, yPos, size)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, -30, 0, size or 40)
+    button.Position = UDim2.new(0, 15, 0, yPos)
+    button.BackgroundColor3 = color
+    button.Text = text
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.TextScaled = true
+    button.Font = Enum.Font.GothamBold
+    button.Parent = mainFrame
+    
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 12)
+    btnCorner.Parent = button
+    
+    -- Hover effects
+    button.MouseEnter:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.2), {Size = UDim2.new(1, -20, 0, (size or 40) + 2)}):Play()
+        TweenService:Create(button, TweenInfo.new(0.2), {BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.2)}):Play()
     end)
+    
+    button.MouseLeave:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.2), {Size = UDim2.new(1, -30, 0, size or 40)}):Play()
+        TweenService:Create(button, TweenInfo.new(0.2), {BackgroundColor3 = color}):Play()
+    end)
+    
+    -- Click effect
+    button.MouseButton1Down:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.1), {Size = UDim2.new(1, -35, 0, (size or 40) - 2)}):Play()
+        playSound("Click")
+    end)
+    
+    button.MouseButton1Up:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.1), {Size = UDim2.new(1, -30, 0, size or 40)}):Play()
+    end)
+    
+    return button
 end
 
-local function onWordDetected(word, source)
-    if type(word) ~= "string" or word == "" then return end
-    word = word:lower()
-    if state.word == word then return end
+-- Copy button
+local copyButton = createButton("📋 COPY & AUTO-PASTE", currentTheme.Accent, 170, 45)
 
-    state.word = word
-    wordBox.Text = word
-    setStatus("Word detected via " .. source, C.good)
+-- ═══════════════════════════════════════════════════════════════
+-- INPUT SECTION
+-- ═══════════════════════════════════════════════════════════════
+local inputFrame = Instance.new("Frame")
+inputFrame.Size = UDim2.new(1, -30, 0, 45)
+inputFrame.Position = UDim2.new(0, 15, 0, 225)
+inputFrame.BackgroundColor3 = currentTheme.Background3
+inputFrame.BorderSizePixel = 0
+inputFrame.Parent = mainFrame
 
-    if state.auto then
-        if submitRemote then
-            submitWord(word)
-        else
-            setStatus("Word found; SubmitAnswer remote not found", C.bad)
+local inputFrameCorner = Instance.new("UICorner")
+inputFrameCorner.CornerRadius = UDim.new(0, 12)
+inputFrameCorner.Parent = inputFrame
+
+local inputBox = Instance.new("TextBox")
+inputBox.Size = UDim2.new(1, -10, 1, 0)
+inputBox.Position = UDim2.new(0, 5, 0, 0)
+inputBox.BackgroundTransparency = 1
+inputBox.PlaceholderText = "✏️ Type word manually..."
+inputBox.PlaceholderColor3 = currentTheme.Text2
+inputBox.Text = ""
+inputBox.TextColor3 = currentTheme.Text
+inputBox.TextScaled = true
+inputBox.Font = Enum.Font.GothamMedium
+inputBox.Parent = inputFrame
+
+-- Set word button
+local setButton = createButton("⚡ SET WORD", Color3.fromRGB(0, 200, 100), 280, 40)
+
+-- ═══════════════════════════════════════════════════════════════
+-- STATS SECTION
+-- ═══════════════════════════════════════════════════════════════
+local statsFrame = Instance.new("Frame")
+statsFrame.Size = UDim2.new(1, -30, 0, 60)
+statsFrame.Position = UDim2.new(0, 15, 0, 330)
+statsFrame.BackgroundColor3 = currentTheme.Background3
+statsFrame.BorderSizePixel = 0
+statsFrame.Parent = mainFrame
+
+local statsFrameCorner = Instance.new("UICorner")
+statsFrameCorner.CornerRadius = UDim.new(0, 12)
+statsFrameCorner.Parent = statsFrame
+
+-- Stats labels
+local wpmLabel = Instance.new("TextLabel")
+wpmLabel.Size = UDim2.new(0.5, -5, 0.5, -5)
+wpmLabel.Position = UDim2.new(0, 5, 0, 5)
+wpmLabel.BackgroundTransparency = 1
+wpmLabel.Text = "⚡ 0 WPM"
+wpmLabel.TextColor3 = currentTheme.Warning
+wpmLabel.TextScaled = true
+wpmLabel.Font = Enum.Font.GothamBold
+wpmLabel.Parent = statsFrame
+
+local accuracyLabel = Instance.new("TextLabel")
+accuracyLabel.Size = UDim2.new(0.5, -5, 0.5, -5)
+accuracyLabel.Position = UDim2.new(0.5, 5, 0, 5)
+accuracyLabel.BackgroundTransparency = 1
+accuracyLabel.Text = "🎯 100%"
+accuracyLabel.TextColor3 = currentTheme.Success
+accuracyLabel.TextScaled = true
+accuracyLabel.Font = Enum.Font.GothamBold
+accuracyLabel.Parent = statsFrame
+
+local wordsLabel = Instance.new("TextLabel")
+wordsLabel.Size = UDim2.new(0.5, -5, 0.5, -5)
+wordsLabel.Position = UDim2.new(0, 5, 0.5, 0)
+wordsLabel.BackgroundTransparency = 1
+wordsLabel.Text = "📝 0 words"
+wordsLabel.TextColor3 = currentTheme.Accent2
+wordsLabel.TextScaled = true
+wordsLabel.Font = Enum.Font.GothamBold
+wordsLabel.Parent = statsFrame
+
+local timeLabel = Instance.new("TextLabel")
+timeLabel.Size = UDim2.new(0.5, -5, 0.5, -5)
+timeLabel.Position = UDim2.new(0.5, 5, 0.5, 0)
+timeLabel.BackgroundTransparency = 1
+timeLabel.Text = "⏱️ 0:00"
+timeLabel.TextColor3 = currentTheme.Text2
+timeLabel.TextScaled = true
+timeLabel.Font = Enum.Font.GothamBold
+timeLabel.Parent = statsFrame
+
+-- ═══════════════════════════════════════════════════════════════
+-- SETTINGS SECTION
+-- ═══════════════════════════════════════════════════════════════
+local settingsFrame = Instance.new("Frame")
+settingsFrame.Size = UDim2.new(1, -30, 0, 80)
+settingsFrame.Position = UDim2.new(0, 15, 0, 400)
+settingsFrame.BackgroundColor3 = currentTheme.Background3
+settingsFrame.BorderSizePixel = 0
+settingsFrame.Parent = mainFrame
+
+local settingsFrameCorner = Instance.new("UICorner")
+settingsFrameCorner.CornerRadius = UDim.new(0, 12)
+settingsFrameCorner.Parent = settingsFrame
+
+-- Toggle buttons
+local function createToggle(text, setting, yPos)
+    local toggle = Instance.new("TextButton")
+    toggle.Size = UDim2.new(0.5, -8, 0, 30)
+    toggle.Position = UDim2.new(0, 5, 0, yPos)
+    toggle.BackgroundColor3 = Settings[setting] and currentTheme.Success or currentTheme.Error
+    toggle.Text = text .. ": " .. tostring(Settings[setting])
+    toggle.TextColor3 = Color3.new(1, 1, 1)
+    toggle.TextScaled = true
+    toggle.Font = Enum.Font.GothamBold
+    toggle.Parent = settingsFrame
+    
+    local toggleCorner = Instance.new("UICorner")
+    toggleCorner.CornerRadius = UDim.new(0, 8)
+    toggleCorner.Parent = toggle
+    
+    toggle.MouseButton1Click:Connect(function()
+        Settings[setting] = not Settings[setting]
+        toggle.BackgroundColor3 = Settings[setting] and currentTheme.Success or currentTheme.Error
+        toggle.Text = text .. ": " .. tostring(Settings[setting])
+        playSound("Click")
+    end)
+    
+    return toggle
+end
+
+local autoPasteToggle = createToggle("AUTO-PASTE", "AutoPaste", 5)
+local soundToggle = createToggle("SOUNDS", "SoundEffects", 40)
+
+-- ═══════════════════════════════════════════════════════════════
+-- STATUS BAR
+-- ═══════════════════════════════════════════════════════════════
+local statusFrame = Instance.new("Frame")
+statusFrame.Size = UDim2.new(1, -30, 0, 30)
+statusFrame.Position = UDim2.new(0, 15, 0, 490)
+statusFrame.BackgroundColor3 = currentTheme.Background3
+statusFrame.BorderSizePixel = 0
+statusFrame.Parent = mainFrame
+
+local statusFrameCorner = Instance.new("UICorner")
+statusFrameCorner.CornerRadius = UDim.new(0, 10)
+statusFrameCorner.Parent = statusFrame
+
+local statusDot = Instance.new("Frame")
+statusDot.Size = UDim2.new(0, 10, 0, 10)
+statusDot.Position = UDim2.new(0, 10, 0.5, -5)
+statusDot.BackgroundColor3 = currentTheme.Success
+statusDot.BorderSizePixel = 0
+statusDot.Parent = statusFrame
+
+local statusDotCorner = Instance.new("UICorner")
+statusDotCorner.CornerRadius = UDim.new(1, 0)
+statusDotCorner.Parent = statusDot
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -30, 1, 0)
+statusLabel.Position = UDim2.new(0, 25, 0, 0)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "● READY"
+statusLabel.TextColor3 = currentTheme.Text2
+statusLabel.TextScaled = true
+statusLabel.Font = Enum.Font.GothamMedium
+statusLabel.Parent = statusFrame
+
+-- ═══════════════════════════════════════════════════════════════
+-- SAVE/RESET BUTTONS
+-- ═══════════════════════════════════════════════════════════════
+local saveButton = createButton("💾 SAVE SETTINGS", Color3.fromRGB(150, 100, 255), 530, 30)
+local resetButton = createButton("🔄 RESET STATS", Color3.fromRGB(255, 100, 0), 565, 30)
+
+-- ═══════════════════════════════════════════════════════════════
+-- FUNCTIONS
+-- ═══════════════════════════════════════════════════════════════
+local function updateStatus(text, color)
+    statusLabel.Text = text
+    statusLabel.TextColor3 = color or currentTheme.Text2
+    statusDot.BackgroundColor3 = color or currentTheme.Success
+    
+    -- Pulse animation
+    TweenService:Create(statusDot, TweenInfo.new(0.3), {Size = UDim2.new(0, 15, 0, 15)}):Play()
+    wait(0.15)
+    TweenService:Create(statusDot, TweenInfo.new(0.3), {Size = UDim2.new(0, 10, 0, 10)}):Play()
+end
+
+local function autoPaste(word)
+    if not Settings.AutoPaste then return false end
+    
+    -- Try to find and use chat
+    local chatFrame = player.PlayerGui:FindFirstChild("Chat")
+    if chatFrame then
+        local chatBar = chatFrame:FindFirstChild("Frame")
+        if chatBar then
+            local textBox = chatBar:FindFirstChild("TextBox")
+            if textBox then
+                textBox.Text = word
+                textBox:CaptureFocus()
+                wait(0.1)
+                VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
+                VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
+                return true
+            end
         end
     end
+    
+    -- Fallback to clipboard
+    local clipboardGui = Instance.new("ScreenGui")
+    clipboardGui.Parent = player.PlayerGui
+    
+    local tempTextBox = Instance.new("TextBox")
+    tempTextBox.Text = word
+    tempTextBox.TextEditable = true
+    tempTextBox.Visible = false
+    tempTextBox.Parent = clipboardGui
+    
+    tempTextBox:CaptureFocus()
+    tempTextBox:SelectAll()
+    
+    VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.C, false, game)
+    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.C, false, game)
+    
+    wait(0.1)
+    clipboardGui:Destroy()
+    return false
 end
 
--- Detect the reference sound name and resolve SoundId through loaded word data.
-local function inspectSound(sound)
-    if not sound:IsA("Sound") or sound.Name ~= "WordSound_Normal" then return end
-    if not sound.IsPlaying then return end
-
-    local asset = normalizeAsset(sound.SoundId)
-    if asset == state.lastSound then return end
-    state.lastSound = asset
-
-    local word = wordByAsset[asset] or wordById[asset]
-    if word then
-        onWordDetected(word, "game audio")
+-- ═══════════════════════════════════════════════════════════════
+-- BUTTON ACTIONS
+-- ═══════════════════════════════════════════════════════════════
+copyButton.MouseButton1Click:Connect(function()
+    local word = wordLabel.Text
+    if word ~= "🎯 Waiting for word..." and word ~= "" then
+        local pasted = autoPaste(word)
+        if pasted then
+            updateStatus("✅ PASTED: " .. word, currentTheme.Success)
+            playSound("Success")
+        else
+            updateStatus("📋 COPIED: " .. word, currentTheme.Warning)
+            playSound("Click")
+        end
     else
-        setStatus("Word sound heard; asset ID not mapped", C.bad)
+        updateStatus("❌ NO WORD AVAILABLE", currentTheme.Error)
+        playSound("Error")
     end
-end
+end)
 
-task.spawn(function()
-    while ENV.SpellingBeeHelperRunning do
-        for _, obj in ipairs(SoundService:GetDescendants()) do
-            pcall(inspectSound, obj)
+setButton.MouseButton1Click:Connect(function()
+    local manualWord = inputBox.Text:gsub("%s+", "")
+    if manualWord ~= "" then
+        wordLabel.Text = manualWord
+        wordLabel.TextColor3 = currentTheme.Success
+        Settings.LastWord = manualWord
+        inputBox.Text = ""
+        updateStatus("✅ WORD SET: " .. manualWord, currentTheme.Success)
+        playSound("Success")
+        
+        if Settings.AutoPaste then
+            autoPaste(manualWord)
         end
-        task.wait(0.15)
     end
 end)
 
--- Also monitor newly-added sounds in case the game creates them dynamically.
-SoundService.DescendantAdded:Connect(function(obj)
-    task.wait(0.05)
-    pcall(inspectSound, obj)
+saveButton.MouseButton1Click:Connect(function()
+    SaveSettings()
+    updateStatus("💾 SETTINGS SAVED", currentTheme.Success)
+    playSound("Success")
 end)
 
-if submitRemote then
-    footer.Text = footer.Text .. "\nSubmitAnswer remote found."
-else
-    footer.Text = footer.Text .. "\nSubmitAnswer remote not found."
-end
+resetButton.MouseButton1Click:Connect(function()
+    wpmLabel.Text = "⚡ 0 WPM"
+    accuracyLabel.Text = "🎯 100%"
+    wordsLabel.Text = "📝 0 words"
+    timeLabel.Text = "⏱️ 0:00"
+    updateStatus("🔄 STATS RESET", currentTheme.Warning)
+    playSound("Click")
+end)
 
-print("[Spelling Bee Helper] Loaded. Game protocol requires live testing.")
+closeButton.MouseButton1Click:Connect(function()
+    mainFrame.Visible = false
+    playSound("Click")
+end)
+
+-- ═══════════════════════════════════════════════════════════════
+-- KEYBOARD CONTROLS
+-- ═══════════════════════════════════════════════════════════════
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if input.KeyCode == Enum.KeyCode.F then
+        mainFrame.Visible = not mainFrame.Visible
+        if mainFrame.Visible then
+            updateStatus("● READY", currentTheme.Success)
+        end
+        playSound("Click")
+    end
+    
+    if input.KeyCode == Enum.KeyCode.E and mainFrame.Visible then
+        -- Quick copy with E
+        local word = wordLabel.Text
+        if word ~= "🎯 Waiting for word..." then
+            autoPaste(word)
+            updateStatus("⚡ QUICK PASTE: " .. word, currentTheme.Success)
+        end
+    end
+end)
+
+-- ═══════════════════════════════════════════════════════════════
+-- WORD DETECTION SYSTEM
+-- ═══════════════════════════════════════════════════════════════
+local lastDetectedWord = ""
+local detectionCooldown = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    detectionCooldown = detectionCooldown + dt
+    
+    if detectionCooldown > 0.5 and mainFrame.Visible then
+        detectionCooldown = 0
+        
+        -- Search for words in game UI
+        for _, v in ipairs(game:GetService("CoreGui"):GetDescendants()) do
+            if v:IsA("TextLabel") or v:IsA("TextButton") then
+                if v.Text and v.Text:match("^%a+$") and #v.Text > 2 and v.Visible then
+                    if v.Text ~= lastDetectedWord and v.Text ~= wordLabel.Text then
+                        -- Simulate voice delay
+                        wait(Settings.WordDelay)
+                        wordLabel.Text = v.Text
+                        wordLabel.TextColor3 = currentTheme.Success
+                        lastDetectedWord = v.Text
+                        
+                        updateStatus("🔊 WORD DETECTED: " .. v.Text, currentTheme.Accent2)
+                        playSound("Success")
+                        
+                        if Settings.AutoPaste then
+                            autoPaste(v.Text)
+                        end
+                        break
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- ═══════════════════════════════════════════════════════════════
+-- INITIALIZATION
+-- ═══════════════════════════════════════════════════════════════
+-- Show notification
+game.StarterGui:SetCore("SendNotification", {
+    Title = "🐝 Spelling Bee Ultimate",
+    Text = "Press F to open the helper!",
+    Duration = 5
+})
+
+-- Save settings on exit
+game:BindToClose(function()
+    SaveSettings()
+end)
+
+print("✨ Spelling Bee Ultimate v3.0 loaded!")
+print("📌 Press F to toggle GUI")
+print("📌 Press E for quick paste")
