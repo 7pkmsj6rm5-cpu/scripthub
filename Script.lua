@@ -1,122 +1,112 @@
---[[ 
-    VARO PvP: GOD-MODE SUITE (MOBILE & PC COMPATIBLE)
-    Theme: Sleek Dark Mode
-    Added: Touch-Input Layer & Dynamic Scaling
-]]
+-- Place this LocalScript in StarterPlayerScripts or StarterGui.
+-- This is a UI-only demo: its toggles do not change gameplay.
 
-local Player = game.Players.LocalPlayer
-local Character = Player.Character or Player.CharacterAdded:Wait()
-local Humanoid = Character:WaitForChild("Humanoid")
-local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local GuiService = game:GetService("GuiService")
 
--- // CONFIGURATION // --
-local Config = {
-    ReachValue = 15,
-    SpeedValue = 24,
-    FlightSpeed = 50,
-    AutoPotions = false,
-    AutoMace = false,
-    SpearSwap = false,
-    ElytraMace = false,
-    StunSlam = false,
-    FlightEnabled = false
-}
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local isMobile = UserInputService.TouchEnabled
 
--- // MOBILE DETECTION // --
-local IsMobile = UserInputService.TouchEnabled
-
--- // SLEEK DARK MODE UI // --
-local ScreenGui = Instance.new("ScreenGui", game.CoreGui)
-ScreenGui.ResetOnSpawn = false
-
-local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = IsMobile and UDim2.new(0, 250, 0, 350) or UDim2.new(0, 220, 0, 400)
-MainFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-MainFrame.BorderSizePixel = 0
-MainFrame.Active = true
-MainFrame.Draggable = true
-
-local UICorner = Instance.new("UICorner", MainFrame)
-UICorner.CornerRadius = UDim.new(0, 10)
-
-local Title = Instance.new("TextLabel", MainFrame)
-Title.Text = "VARO PvP | MOBILE-READY"
-Title.Size = UDim2.new(1, 0, 0, 45)
-Title.TextColor3 = Color3.fromRGB(220, 220, 220)
-Title.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 16
-
-local Container = Instance.new("ScrollingFrame", MainFrame)
-Container.Size = UDim2.new(1, -10, 1, -55)
-Container.Position = UDim2.new(0, 5, 0, 50)
-Container.BackgroundTransparency = 1
-Container.CanvasSize = UDim2.new(0, 0, 0, 650)
-Container.ScrollBarThickness = 4
-
-local UIListLayout = Instance.new("UIListLayout", Container)
-UIListLayout.Padding = UDim.new(0, 8)
-UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-
--- // UI ELEMENT FACTORY (TOUCH OPTIMIZED) // --
-function CreateToggle(name, default, callback)
-    local ToggleBtn = Instance.new("TextButton", Container)
-    -- Larger buttons for mobile users
-    ToggleBtn.Size = IsMobile and UDim2.new(0.9, 0, 0, 45) or UDim2.new(0.9, 0, 0, 35)
-    ToggleBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-    ToggleBtn.Text = name .. ": " .. (default and "ON" or "OFF")
-    ToggleBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
-    ToggleBtn.Font = Enum.Font.GothamMedium
-    ToggleBtn.TextSize = IsMobile and 15 or 13
-    
-    local Corner = Instance.new("UICorner", ToggleBtn)
-    Corner.CornerRadius = UDim.new(0, 6)
-
-    local state = default
-    ToggleBtn.MouseButton1Click:Connect(function()
-        state = not state
-        ToggleBtn.Text = name .. ": " .. (state and "ON" or "OFF")
-        ToggleBtn.BackgroundColor3 = state and Color3.fromRGB(70, 70, 110) or Color3.fromRGB(40, 40, 40)
-        callback(state)
-    end)
+local existingGui = playerGui:FindFirstChild("PracticePanel")
+if existingGui then
+	existingGui:Destroy()
 end
 
--- // ENGINE LOGIC // --
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PracticePanel"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
 
-RunService.Heartbeat:Connect(function()
-    if Config.SpeedValue > 16 then
-        Humanoid.WalkSpeed = Config.SpeedValue
-    end
-    
-    -- Flight implementation for both Mobile/PC
-    if Config.FlightEnabled then
-        local root = Character:FindFirstChild("HumanoidRootPart")
-        if root then
-            -- Simple Float Logic
-            root.Velocity = Vector3.new(0, 2, 0) 
-        end
-    end
-end)
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = isMobile and UDim2.fromOffset(250, 350) or UDim2.fromOffset(260, 360)
+mainFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
 
--- Keybinds still work for PC users
-UserInputService.InputBegan:Connect(function(input)
-    if not IsMobile and input.KeyCode == Enum.KeyCode.F then
-        Config.FlightEnabled = not Config.FlightEnabled
-    end
-end)
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 10)
+frameCorner.Parent = mainFrame
 
--- // INITIALIZING TOGGLES // --
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, 0, 0, 45)
+title.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+title.BorderSizePixel = 0
+title.Text = "Practice Panel | UI Demo"
+title.TextColor3 = Color3.fromRGB(230, 230, 230)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+title.Parent = mainFrame
 
-CreateToggle("Reach", false, function(v) Config.ReachValue = v and 15 or 4 end)
-CreateToggle("Speed", false, function(v) Config.SpeedValue = v and 24 or 16 end)
-CreateToggle("Flight", false, function(v) Config.FlightEnabled = v end)
-CreateToggle("Auto Potion", false, function(v) Config.AutoPotions = v end)
-CreateToggle("Auto Mace", false, function(v) Config.AutoMace = v end)
-CreateToggle("Spear Swap", false, function(v) Config.SpearSwap = v end)
-CreateToggle("Elytra Mace", false, function(v) Config.ElytraMace = v end)
-CreateToggle("Stun Slam", false, function(v) Config.StunSlam = v end)
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 10)
+titleCorner.Parent = title
 
-print("Varo PvP Mobile-Ready Suite Loaded.")
+local status = Instance.new("TextLabel")
+status.Name = "Status"
+status.Position = UDim2.fromOffset(10, 48)
+status.Size = UDim2.new(1, -20, 0, 28)
+status.BackgroundTransparency = 1
+status.Text = "0 demo options enabled"
+status.TextColor3 = Color3.fromRGB(170, 190, 210)
+status.Font = Enum.Font.Gotham
+status.TextSize = 13
+status.TextXAlignment = Enum.TextXAlignment.Left
+status.Parent = mainFrame
+
+local container = Instance.new("ScrollingFrame")
+container.Name = "Options"
+container.Position = UDim2.fromOffset(5, 80)
+container.Size = UDim2.new(1, -10, 1, -85)
+container.BackgroundTransparency = 1
+container.BorderSizePixel = 0
+container.ScrollBarThickness = 4
+container.AutomaticCanvasSize = Enum.AutomaticSize.Y
+container.CanvasSize = UDim2.new(0, 0, 0, 0)
+container.Parent = mainFrame
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 8)
+listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+listLayout.Parent = container
+
+local enabledOptions = 0
+
+local function createToggle(name)
+	local enabled = false
+	local button = Instance.new("TextButton")
+	button.Name = name:gsub("%s+", "") .. "Toggle"
+	button.Size = UDim2.new(0.9, 0, 0, isMobile and 45 or 38)
+	button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+	button.BorderSizePixel = 0
+	button.Text = name .. ": OFF"
+	button.TextColor3 = Color3.fromRGB(220, 220, 220)
+	button.Font = Enum.Font.GothamMedium
+	button.TextSize = isMobile and 15 or 14
+	button.AutoButtonColor = true
+	button.Parent = container
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = button
+
+	button.Activated:Connect(function()
+		enabled = not enabled
+		enabledOptions += enabled and 1 or -1
+		button.Text = name .. (enabled and ": ON" or ": OFF")
+		button.BackgroundColor3 = enabled
+			and Color3.fromRGB(55, 85, 115)
+			or Color3.fromRGB(40, 40, 40)
+		status.Text = string.format("%d demo option%s enabled", enabledOptions, enabledOptions == 1 and "" or "s")
+	end)
+end
+
+createToggle("Show hints")
+createToggle("Compact controls")
+createToggle("Practice HUD")
+createToggle("Sound cues")
